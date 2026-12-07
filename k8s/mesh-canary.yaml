@@ -1,0 +1,114 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: mesh-stable
+spec:
+  selector: {app: mesh-canary}
+  ports:
+    - {name: http, port: 80, targetPort: 8080}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mesh-candidate
+spec:
+  selector: {app: mesh-canary}
+  ports:
+    - {name: http, port: 80, targetPort: 8080}
+---
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: mesh-canary
+spec:
+  hosts: [mesh-stable]
+  gateways: [mesh]
+  http:
+    - name: primary
+      route:
+        - destination: {host: mesh-stable}
+          weight: 100
+        - destination: {host: mesh-candidate}
+          weight: 0
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: mesh-canary
+spec:
+  replicas: 5
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels: {app: mesh-canary}
+  template:
+    metadata:
+      labels:
+        app: mesh-canary
+        sidecar.istio.io/inject: "true"
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /metrics
+    spec:
+      containers:
+        - name: app
+          image: rollout-demo:v1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - {name: http, containerPort: 8080}
+          env:
+            - {name: APP_VERSION, value: v1}
+            - {name: APP_COLOR, value: blue}
+            - {name: ROLLOUT_NAME, value: mesh-canary}
+            - name: POD_NAME
+              valueFrom:
+                fieldRef: {fieldPath: metadata.name}
+          readinessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 2
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 32Mi}
+  strategy:
+    canary:
+      stableService: mesh-stable
+      canaryService: mesh-candidate
+      trafficRouting:
+        istio:
+          virtualService:
+            name: mesh-canary
+            routes: [primary]
+      steps:
+        - setCanaryScale: {replicas: 1}
+        - setWeight: 5
+        - pause: {}
+        - setWeight: 20
+        - pause: {}
+        - setCanaryScale: {matchTrafficWeight: true}
+        - setWeight: 50
+        - pause: {}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mesh-canary-traffic
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: mesh-canary-traffic}
+  template:
+    metadata:
+      labels:
+        app: mesh-canary-traffic
+        sidecar.istio.io/inject: "true"
+      annotations:
+        proxy.istio.io/config: '{"holdApplicationUntilProxyStarts":true}'
+    spec:
+      containers:
+        - name: traffic
+          image: curlimages/curl:8.17.0
+          command: [sh, -c]
+          args: ['while true; do curl --max-time 2 -fsS http://mesh-stable/ >/dev/null; sleep 0.1; done']
+          resources:
+            requests: {cpu: 5m, memory: 8Mi}
+            limits: {cpu: 50m, memory: 16Mi}

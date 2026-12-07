@@ -1,0 +1,31 @@
+persistence:
+  enabled: false
+adminUser: admin
+adminPassword: admin
+service:
+  type: ClusterIP
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        uid: prometheus
+        url: http://prometheus-server.observability.svc.cluster.local
+        access: proxy
+        isDefault: true
+dashboardProviders:
+  dashboardproviders.yaml:
+    apiVersion: 1
+    providers:
+      - name: rollout-demo
+        orgId: 1
+        folder: Argo Rollouts Lab
+        type: file
+        disableDeletion: false
+        editable: true
+        options:
+          path: /var/lib/grafana/dashboards/rollout-demo
+dashboardsConfigMaps:
+  rollout-demo: rollout-demo-dashboard
+

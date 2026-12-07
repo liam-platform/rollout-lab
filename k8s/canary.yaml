@@ -1,0 +1,95 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: canary-demo
+  namespace: rollout-demo
+spec:
+  selector:
+    app: canary-demo
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: canary-demo
+  namespace: rollout-demo
+spec:
+  replicas: 5
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: canary-demo
+  template:
+    metadata:
+      labels:
+        app: canary-demo
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /metrics
+    spec:
+      containers:
+        - name: app
+          image: rollout-demo:v1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: APP_VERSION
+              value: v1
+            - name: APP_COLOR
+              value: blue
+            - name: ROLLOUT_NAME
+              value: canary-demo
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 32Mi}
+  strategy:
+    canary:
+      maxSurge: 1
+      maxUnavailable: 0
+      steps:
+        - setWeight: 20
+        - pause: {}
+        - setWeight: 40
+        - pause: {duration: 30s}
+        - setWeight: 60
+        - pause: {}
+        - setWeight: 80
+        - pause: {duration: 30s}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: canary-traffic
+  namespace: rollout-demo
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: canary-traffic}
+  template:
+    metadata:
+      labels: {app: canary-traffic}
+    spec:
+      containers:
+        - name: traffic
+          image: curlimages/curl:8.17.0
+          command: [sh, -c]
+          args: ['while true; do curl -fsS http://canary-demo/ >/dev/null; sleep 0.1; done']
+          resources:
+            requests: {cpu: 5m, memory: 8Mi}
+            limits: {cpu: 50m, memory: 16Mi}
+

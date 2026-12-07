@@ -1,0 +1,123 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: bluegreen-active
+  namespace: rollout-demo
+spec:
+  selector:
+    app: bluegreen-demo
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bluegreen-preview
+  namespace: rollout-demo
+spec:
+  selector:
+    app: bluegreen-demo
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: bluegreen-demo
+  namespace: rollout-demo
+spec:
+  replicas: 3
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: bluegreen-demo
+  template:
+    metadata:
+      labels:
+        app: bluegreen-demo
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: /metrics
+    spec:
+      containers:
+        - name: app
+          image: rollout-demo:v1
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: APP_VERSION
+              value: v1
+            - name: APP_COLOR
+              value: blue
+            - name: ROLLOUT_NAME
+              value: bluegreen-demo
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 32Mi}
+  strategy:
+    blueGreen:
+      activeService: bluegreen-active
+      previewService: bluegreen-preview
+      autoPromotionEnabled: false
+      scaleDownDelaySeconds: 30
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bluegreen-active-traffic
+  namespace: rollout-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: bluegreen-active-traffic}
+  template:
+    metadata:
+      labels: {app: bluegreen-active-traffic}
+    spec:
+      containers:
+        - name: traffic
+          image: curlimages/curl:8.17.0
+          command: [sh, -c]
+          args: ['while true; do curl -fsS http://bluegreen-active/ >/dev/null; sleep 0.2; done']
+          resources:
+            requests: {cpu: 5m, memory: 8Mi}
+            limits: {cpu: 50m, memory: 16Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bluegreen-preview-traffic
+  namespace: rollout-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: bluegreen-preview-traffic}
+  template:
+    metadata:
+      labels: {app: bluegreen-preview-traffic}
+    spec:
+      containers:
+        - name: traffic
+          image: curlimages/curl:8.17.0
+          command: [sh, -c]
+          args: ['while true; do curl -fsS http://bluegreen-preview/ >/dev/null || true; sleep 0.5; done']
+          resources:
+            requests: {cpu: 5m, memory: 8Mi}
+            limits: {cpu: 50m, memory: 16Mi}
+

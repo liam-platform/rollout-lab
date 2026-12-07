@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: rollout-demo-dashboard
+  namespace: observability
+  labels:
+    grafana_dashboard: "1"
+data:
+  rollout-demo.json: |
+    {
+      "annotations":{"list":[]},
+      "editable":true,
+      "graphTooltip":1,
+      "panels":[
+        {"type":"timeseries","title":"Blue-green traffic by version","id":1,"datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"sum by (version, color) (rate(rollout_demo_requests_total{rollout=\"bluegreen-demo\"}[30s]))","legendFormat":"{{version}} / {{color}}"}],"fieldConfig":{"defaults":{"unit":"reqps"},"overrides":[]},"gridPos":{"h":9,"w":12,"x":0,"y":0}},
+        {"type":"timeseries","title":"Canary traffic by version","id":2,"datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"sum by (version, color) (rate(rollout_demo_requests_total{rollout=\"canary-demo\"}[30s]))","legendFormat":"{{version}} / {{color}}"}],"fieldConfig":{"defaults":{"unit":"reqps"},"overrides":[]},"gridPos":{"h":9,"w":12,"x":12,"y":0}},
+        {"type":"stat","title":"Blue-green request share","id":3,"datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"sum by (version) (rate(rollout_demo_requests_total{rollout=\"bluegreen-demo\"}[1m])) / scalar(sum(rate(rollout_demo_requests_total{rollout=\"bluegreen-demo\"}[1m])))","legendFormat":"{{version}}"}],"fieldConfig":{"defaults":{"unit":"percentunit","decimals":1},"overrides":[]},"gridPos":{"h":6,"w":12,"x":0,"y":9}},
+        {"type":"stat","title":"Canary request share","id":4,"datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"sum by (version) (rate(rollout_demo_requests_total{rollout=\"canary-demo\"}[1m])) / scalar(sum(rate(rollout_demo_requests_total{rollout=\"canary-demo\"}[1m])))","legendFormat":"{{version}}"}],"fieldConfig":{"defaults":{"unit":"percentunit","decimals":1},"overrides":[]},"gridPos":{"h":6,"w":12,"x":12,"y":9}}
+        ,{"type":"timeseries","title":"Istio canary observed request share","id":5,"datasource":{"type":"prometheus","uid":"prometheus"},"targets":[{"expr":"sum by (version, color) (rate(rollout_demo_requests_total{rollout=\"mesh-canary\"}[1m])) / scalar(sum(rate(rollout_demo_requests_total{rollout=\"mesh-canary\"}[1m])))","legendFormat":"{{version}} / {{color}}"}],"fieldConfig":{"defaults":{"unit":"percentunit","min":0,"max":1},"overrides":[]},"gridPos":{"h":9,"w":24,"x":0,"y":15}}
+      ],
+      "refresh":"5s",
+      "schemaVersion":39,
+      "tags":["argo-rollouts","learning"],
+      "templating":{"list":[]},
+      "time":{"from":"now-15m","to":"now"},
+      "title":"Argo Rollouts Traffic Lab",
+      "uid":"argo-rollouts-lab",
+      "version":2
+    }
+
